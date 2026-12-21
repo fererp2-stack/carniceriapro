@@ -99,17 +99,26 @@
     #escaner p { margin: 0; font-size: 15px; line-height: 1.5; color: #d4d4d8; }
     #escaner ol { margin: 0; padding: 14px 16px 14px 36px; text-align: left; font-size: 15px; line-height: 1.6; color: #f4f4f5; background: rgba(255, 255, 255, .08); border-radius: 12px; align-self: stretch; }
     #escaner .icono { width: 84px; height: 84px; border-radius: 50%; background: rgba(255, 255, 255, .1); display: grid; place-items: center; }
-    #escaner .icono svg { width: 42px; height: 42px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    #escaner .icono svg { width: 42px; height: 42px; }
+    #escaner svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
     #escaner .vista { position: relative; width: 100%; aspect-ratio: 4 / 3; border-radius: 14px; overflow: hidden; background: #000; }
     #escaner video { width: 100%; height: 100%; object-fit: cover; display: block; }
-    #escaner .mira { position: absolute; left: 8%; right: 8%; top: 30%; bottom: 30%; border: 3px solid #fff; border-radius: 12px; box-shadow: 0 0 0 999px rgba(0, 0, 0, .35); }
-    #escaner .mira::after { content: ''; position: absolute; left: 4%; right: 4%; top: 50%; height: 2px; background: #ef4444; }
+    #escaner .mira { position: absolute; left: 6%; right: 6%; top: 24%; bottom: 24%; border: 3px solid #fff; border-radius: 12px; box-shadow: 0 0 0 999px rgba(0, 0, 0, .35); transition: border-color .15s; }
+    #escaner .mira::after { content: ''; position: absolute; left: 4%; right: 4%; top: 50%; height: 2px; background: #ef4444; animation: barrido 1.6s ease-in-out infinite alternate; }
+    #escaner .vista.bien .mira { border-color: #4ade80; }
+    @keyframes barrido { from { transform: translateY(-34px); } to { transform: translateY(34px); } }
     #escaner button { border: 0; border-radius: 999px; padding: 14px 26px; font-size: 16px; font-weight: 700; font-family: inherit; background: #fff; color: #18181b; cursor: pointer; min-width: 240px; }
     #escaner button.verde { background: #16a34a; color: #fff; }
     #escaner button.linea { background: transparent; color: #fff; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .5); }
-    #escaner .leido { min-height: 24px; font-size: 16px; font-weight: 700; color: #4ade80; }
+    #escaner .mandos { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+    #escaner .mandos button { min-width: 0; min-height: 46px; padding: 10px 16px; font-size: 15px; display: inline-flex; align-items: center; gap: 8px; background: rgba(255, 255, 255, .14); color: #fff; }
+    #escaner .mandos button.activo { background: #facc15; color: #18181b; }
+    #escaner .leido { min-height: 24px; font-size: 16px; font-weight: 700; line-height: 1.4; color: #4ade80; }
+    #escaner .leido.busca { color: #fff; font-weight: 600; }
     #escaner .leido.mal { color: #fca5a5; }
     #escaner [hidden] { display: none !important; }
+    @media (max-height: 620px) { #escaner .caja { gap: 9px; } #escaner .vista { aspect-ratio: 16 / 10; } #escaner button { padding: 11px 22px; } }
+    @media (prefers-reduced-motion: reduce) { #escaner .mira::after { animation: none; } }
   </style>
   <div id="escaner" role="dialog" aria-modal="true" aria-label="Escáner con cámara"><div class="caja">
     <div class="icono" id="esc-icono"><svg viewBox="0 0 24 24"><path d="M3 8a2 2 0 0 1 2-2h2.2l1.4-2h6.8l1.4 2H19a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><circle cx="12" cy="13" r="4"/></svg></div>
@@ -118,6 +127,11 @@
     <ol id="esc-pasos" hidden></ol>
     <div class="vista" id="esc-vista" hidden><video id="esc-video" muted playsinline autoplay></video><div class="mira"></div></div>
     <div class="leido" id="esc-leido" role="status" hidden></div>
+    <div class="mandos" id="esc-mandos" hidden>
+      <button type="button" id="esc-luz" hidden><svg viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg><span>Linterna</span></button>
+      <button type="button" id="esc-zoom" hidden><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-5-5M11 8v6M8 11h6"/></svg><span>Zoom 1×</span></button>
+      <button type="button" id="esc-otra" hidden><svg viewBox="0 0 24 24"><path d="M4 12a8 8 0 0 1 14-5l2 2M20 4v5h-5M20 12a8 8 0 0 1-14 5l-2-2M4 20v-5h5"/></svg><span>Otra cámara</span></button>
+    </div>
     <button type="button" class="verde" id="esc-ok" hidden></button>
     <button type="button" class="linea" id="esc-foto">Tomar foto del código</button>
     <button type="button" id="escaner-cerrar">Cerrar</button>
@@ -125,51 +139,116 @@
   </div></div>
   <script>
     (function () {
+      // ---------- LECTOR DE CÓDIGOS (el mismo en githubindex.html y en JavaScript.html) ----------
+      // Dos lectores: el del propio teléfono (rápido, pero en varios Android falla o se queda callado) y ZXing WebAssembly (el más potente).
+      // Si el del teléfono falla, se cuelga o no ve nada en 1 segundo, trabajan los dos. Si WebAssembly no carga, queda la librería ZXing de siempre.
+      var LectorCodigos = (function () {
+        var FORM = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'code_93', 'itf', 'codabar', 'qr_code'];
+        var WASM = 'https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.9/dist/', VIEJO = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js';
+        var espera = function (p, ms) { return new Promise(function (ok, no) { var t = setTimeout(function () { no(new Error('sin respuesta')); }, ms); Promise.resolve(p).then(function (v) { clearTimeout(t); ok(v); }, function (e) { clearTimeout(t); no(e); }); }); };
+        var bajar = function (src, listo) { return listo() ? Promise.resolve() : new Promise(function (ok, no) { var s = document.createElement('script'); s.src = src; s.crossOrigin = 'anonymous'; s.onload = function () { listo() ? ok() : no(new Error('no cargó')); }; s.onerror = function () { s.remove(); no(new Error('no cargó')); }; document.head.appendChild(s); }); };
+        // dígito de control de EAN-13, EAN-8 y UPC-A: si cuadra, una lectura alcanza
+        var cuadra = function (c) { if (!/^(\d{8}|\d{12,13})$/.test(c)) return false; var s = 0, n = c.length; for (var i = 0; i < n - 1; i++) s += Number(c[i]) * ((n - 2 - i) % 2 ? 1 : 3); return (10 - s % 10) % 10 === Number(c[n - 1]); };
+        // --- lector del teléfono
+        var _bd, fallas = 0;
+        var propio = function () { if (fallas >= 2) return Promise.resolve(null); if (_bd !== undefined) return Promise.resolve(_bd); if (!('BarcodeDetector' in window)) { _bd = null; return Promise.resolve(null); }
+          return espera(Promise.resolve().then(function () { return window.BarcodeDetector.getSupportedFormats(); }), 900).then(function (f) { var fs = FORM.filter(function (x) { return (f || []).indexOf(x) !== -1; }); _bd = fs.indexOf('ean_13') !== -1 ? new window.BarcodeDetector({ formats: fs }) : null; return _bd; }).catch(function () { _bd = null; return null; }); };
+        var conPropio = function (fuente, ms) { return propio().then(function (bd) { if (!bd) return ''; return espera(bd.detect(fuente), ms || 900).then(function (r) { fallas = 0; return r && r[0] ? String(r[0].rawValue || '').trim() : ''; }, function () { fallas++; return ''; }); }); };
+        // --- segundo lector
+        var _seg = null;
+        var segundo = function () { return _seg || (_seg = wasm().catch(viejo).catch(function (e) { _seg = null; throw e; })); };
+        var wasm = function () { if (typeof WebAssembly !== 'object') return Promise.reject(new Error('sin WebAssembly'));
+          return espera(bajar(WASM + 'iife/reader/index.js', function () { return !!window.ZXingWASM; }).then(function () {
+            return window.ZXingWASM.prepareZXingModule({ overrides: { locateFile: function (p, pre) { return /\.wasm$/.test(p) ? WASM + 'reader/' + p : pre + p; } }, fireImmediately: true }); }), 12000).then(function () {
+              return function (img) { return window.ZXingWASM.readBarcodes(img, { tryHarder: true, tryRotate: true, tryInvert: true, maxNumberOfSymbols: 1, formats: ['EAN13', 'EAN8', 'UPCA', 'UPCE', 'Code128', 'Code39', 'Code93', 'ITF', 'Codabar', 'QRCode'] })
+                .then(function (r) { r = r && r[0]; var c = r && r.isValid !== false ? String(r.text || '').trim() : ''; return /ITF|Codabar/i.test((r && r.format) || '') && c.length < 6 ? '' : c; }); }; }); };
+        var viejo = function () { return bajar(VIEJO, function () { return !!window.ZXing; }).then(function () { var Z = window.ZXing, h = new Map(); h.set(Z.DecodeHintType.TRY_HARDER, true); var R = new Z.MultiFormatReader(); R.setHints(h);
+          return function (img) { var d = img.data, g = new Uint8ClampedArray(img.width * img.height); for (var i = 0; i < g.length; i++) g[i] = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8;
+            try { return Promise.resolve(R.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.RGBLuminanceSource(g, img.width, img.height)))).getText()); } catch (e) { return Promise.resolve(''); } }; }); };
+        // --- un pedazo de la imagen (o del video) como puntos. zona = {x, y, w, h} en puntos de la fuente; giro en grados (para los códigos en diagonal)
+        var _cv = null, _cx = null;
+        var puntos = function (fuente, zona, max, giro) { if (!_cv) { _cv = document.createElement('canvas'); _cx = _cv.getContext('2d', { willReadFrequently: true }); }
+          var k = Math.min(1, max / Math.max(zona.w, zona.h)), w = Math.max(1, Math.round(zona.w * k)), h = Math.max(1, Math.round(zona.h * k)); _cv.width = w; _cv.height = h;
+          if (giro) { _cx.translate(w / 2, h / 2); _cx.rotate(giro * Math.PI / 180); _cx.translate(-w / 2, -h / 2); }
+          _cx.drawImage(fuente, zona.x, zona.y, zona.w, zona.h, 0, 0, w, h); return _cx.getImageData(0, 0, w, h); };
+        // lo que se ve dentro del recuadro (el video llena la vista y se recorta): todo el ancho visible y el 62 % del alto del medio
+        var recuadro = function (v) { var W = v.videoWidth, H = v.videoHeight, cw = v.clientWidth || W, ch = v.clientHeight || H, k = Math.max(cw / W, ch / H), vw = Math.min(W, cw / k), vh = Math.min(H, ch / k), h = vh * .62; return { x: (W - vw) / 2, y: (H - h) / 2, w: vw, h: h }; };
+        // --- video: lee hasta que se llame parar()
+        var video = function (v, o) {
+          var vivo = true, t0 = Date.now(), ultimaVista = Date.now(), reloj = 0, vuelta = 0, seg = null, sinSeg = 0, visto = { c: '', t: 0 }, avisado = 0;
+          var traer = function () { segundo().then(function (f) { seg = f; sinSeg = 0; }, function () { sinSeg = Date.now(); }); }; traer();           // se va bajando desde ya
+          var entregar = function (c) { if (!c || !vivo) return false; ultimaVista = Date.now(); avisado = 0;
+            if (!cuadra(c)) { var rep = visto.c === c && Date.now() - visto.t < 2500; visto = { c: c, t: Date.now() }; if (!rep) return false; }   // sin dígito de control: dos lecturas iguales
+            o.leido(c); return true; };
+          var ciclo = function () { if (!vivo) return; vuelta++;
+            if (sinSeg && Date.now() - sinSeg > 5000) { sinSeg = 0; traer(); }                                                                   // volvió la conexión: otro intento
+            if (!v.videoWidth || v.paused) { if (v.paused && v.srcObject) { var p = v.play(); if (p && p.catch) p.catch(function () {}); } reloj = setTimeout(ciclo, 120); return; }
+            conPropio(v).then(function (c) { if (c || !vivo) return c; if (!seg || (Date.now() - t0 < 1000 && _bd && !fallas)) return '';
+              var img; try { img = vuelta % 4 === 2 ? puntos(v, { x: 0, y: 0, w: v.videoWidth, h: v.videoHeight }, 1280) : puntos(v, recuadro(v), 1600, vuelta % 4 ? 0 : vuelta % 8 ? 45 : -45); } catch (e) { return ''; }
+              return espera(seg(img), 4000).catch(function () { return ''; }); })
+              .then(function (c) { entregar(c); }, function () {}).then(function () { if (!vivo) return; var sin = Math.floor((Date.now() - ultimaVista) / 1000);
+                if (sinSeg && (!_bd || fallas >= 2)) { if (o.sinLector) o.sinLector(); reloj = setTimeout(ciclo, 600); return; }                       // ningún lector disponible
+                if (sin >= 6 + avisado * 6 && o.consejo) o.consejo(avisado++); reloj = setTimeout(ciclo, 70); }); };
+          ciclo(); return { parar: function () { vivo = false; clearTimeout(reloj); } }; };
+        // --- foto: primero el teléfono, después el segundo lector en varios tamaños y también solo el centro
+        var abrirFoto = function (f) { return (window.createImageBitmap ? createImageBitmap(f) : Promise.reject()).catch(function () { return new Promise(function (ok, no) { var u = URL.createObjectURL(f), i = new Image(); i.onload = function () { ok(i); }; i.onerror = no; i.src = u; }); }); };
+        var foto = function (f) { return abrirFoto(f).then(function (im) { var W = im.naturalWidth || im.width, H = im.naturalHeight || im.height, todo = { x: 0, y: 0, w: W, h: H }, medio = { x: W * .15, y: H * .25, w: W * .7, h: H * .5 };
+          return conPropio(im, 2500).then(function (c) { if (c) return c; return segundo().then(function (leer) { var pasos = [[todo, 1600], [medio, 1600], [todo, 1000], [todo, 1600, 45], [todo, 1600, -45], [todo, 2600]], i = 0;
+            var sigue = function (x) { if (x || i >= pasos.length) return x || ''; var p = pasos[i++]; return espera(leer(puntos(im, p[0], p[1], p[2])), 8000).catch(function () { return ''; }).then(sigue); }; return sigue(''); }); }); }); };
+        // --- la cámara: la trasera, con buena resolución y enfoque continuo. Si el teléfono tiene varias, se recuerda la que se eligió
+        var elegida = function (v) { try { if (v == null) return localStorage.getItem('rsCamId') || ''; if (v) localStorage.setItem('rsCamId', v); else localStorage.removeItem('rsCamId'); } catch (e) {} return ''; };
+        var pide = function (id) { var c = { width: { ideal: 1920 }, height: { ideal: 1080 } }; if (id) c.deviceId = { exact: id }; else c.facingMode = { ideal: 'environment' }; return navigator.mediaDevices.getUserMedia({ video: c, audio: false }); };
+        var puede = function (s) { try { return s.getVideoTracks()[0].getCapabilities() || {}; } catch (e) { return {}; } };
+        var pon = function (s, o) { try { return s.getVideoTracks()[0].applyConstraints({ advanced: [o] }).then(function () { return true; }, function () { return false; }); } catch (e) { return Promise.resolve(false); } };
+        var camara = function (otra) { var id = otra || elegida();
+          return (id ? pide(id).catch(function (e) { if (e && e.name === 'NotAllowedError') throw e; elegida(''); return pide(''); }) : pide('')).then(function (s) { if (otra) elegida(otra); return s; }); };
+        // qué tiene esta cámara: linterna, zoom y otra cámara trasera para probar
+        var mandos = function (s) { var c = puede(s), z = []; if ((c.focusMode || []).indexOf('continuous') !== -1) pon(s, { focusMode: 'continuous' });
+          if (c.zoom && c.zoom.max > 1) [1, 2, 3].forEach(function (n) { if (n >= c.zoom.min && n <= c.zoom.max) z.push(n); });
+          return Promise.resolve().then(function () { return navigator.mediaDevices.enumerateDevices(); }).catch(function () { return []; }).then(function (ds) { var hoy = ''; try { hoy = s.getVideoTracks()[0].getSettings().deviceId; } catch (e) {}
+            var atras = ds.filter(function (d) { return d.kind === 'videoinput' && /back|rear|tras|environment/i.test(d.label); }).map(function (d) { return d.deviceId; });
+            return { linterna: !!c.torch, zoom: z.length > 1 ? z : null, otra: atras.length > 1 ? atras[(atras.indexOf(hoy) + 1) % atras.length] : '' }; }); };
+        var CONSEJOS = ['¿No lo lee? Aleja un poco el teléfono (un palmo) y deja el código dentro del recuadro.', 'Busca más luz o enciende la linterna, y mantén el teléfono quieto.', 'Si está arrugado o borroso, toca "Tomar foto del código".'];
+        var listo = false; var preparar = function () { propio(); return segundo().then(function () { listo = true; }, function () {}); };
+        return { listo: function () { return listo || (!!_bd && !fallas); }, consejo: function (n) { return CONSEJOS[n % CONSEJOS.length]; }, camara: camara, mandos: mandos, pon: pon, video: video, foto: foto, preparar: preparar, cuadra: cuadra };
+      })();
       var $ = function (id) { return document.getElementById(id); }, capa = $('escaner'), video = $('esc-video'), leido = $('esc-leido'), btn = $('esc-ok');
-      var destino = null, origen = '', flujo = null, vuelta = 0, reloj = 0, seguido = false, abierto = false, ultimo = '', ultimoAt = 0, accion = null;
-      var ZXING = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js', FORMATOS = ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'code_93', 'itf', 'codabar', 'qr_code'];
+      var destino = null, origen = '', flujo = null, lectura = null, vuelta = 0, reloj = 0, seguido = false, abierto = false, ultimo = '', ultimoAt = 0, accion = null, estado = '', zooms = null, zoom = 1, luz = false, otra = '';
       var ua = navigator.userAgent, esIos = /iPhone|iPad|iPod/.test(ua) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform || '')), esAndroid = /Android/.test(ua);
       var enOtraApp = /FBAN|FBAV|FB_IAB|Instagram|WhatsApp|Line\/|TikTok|musical_ly|; wv\)/i.test(ua);      // navegadores de dentro de otra app: casi nunca dan la cámara
       var deGoogle = function (o) { try { return /\.googleusercontent\.com$/.test(new URL(o).hostname); } catch (e) { return false; } };
       var enviar = function (d) { if (destino) { d.rs = 'escaner'; destino.postMessage(d, origen); } };
       var mostrar = function (o) {
         $('esc-titulo').textContent = o.titulo; $('esc-texto').textContent = o.texto || ''; $('esc-texto').hidden = !o.texto;
-        $('esc-icono').hidden = !!o.camara; $('esc-vista').hidden = !o.camara; leido.hidden = !o.camara; leido.textContent = ''; leido.className = 'leido';
+        $('esc-icono').hidden = !!o.camara; $('esc-vista').hidden = !o.camara; leido.hidden = !o.camara; leido.textContent = ''; leido.className = 'leido'; if (!o.camara) $('esc-mandos').hidden = true;
         var p = $('esc-pasos'); p.hidden = !o.pasos; p.innerHTML = ''; (o.pasos || []).forEach(function (t) { var li = document.createElement('li'); li.textContent = t; p.appendChild(li); });
-        btn.hidden = !o.boton; btn.textContent = o.boton || ''; accion = o.accion || null; capa.setAttribute('data-estado', o.estado || '');
+        btn.hidden = !o.boton; btn.textContent = o.boton || ''; accion = o.accion || null; estado = o.estado || ''; capa.setAttribute('data-estado', estado);
       };
-      var apagar = function () { vuelta++; clearTimeout(reloj); if (flujo) { flujo.getTracks().forEach(function (t) { t.stop(); }); flujo = null; } video.srcObject = null; };
+      // la línea de abajo: "Buscando código…", lo leído, un consejo o un error. Los mensajes vuelven solos a "Buscando código…"
+      var decir = function (texto, tipo, ms) { clearTimeout(reloj); leido.hidden = false; leido.className = 'leido' + (tipo ? ' ' + tipo : ''); leido.textContent = texto; $('esc-vista').classList.toggle('bien', !tipo);
+        if (ms) reloj = setTimeout(buscando, ms); };
+      var buscando = function () { if (estado === 'camara' && abierto) { var ya = LectorCodigos.listo(); decir(ya ? 'Buscando código…' : 'Preparando el lector, solo la primera vez…', 'busca', ya ? 0 : 900); } };
+      var apagar = function () { vuelta++; clearTimeout(reloj); if (lectura) { lectura.parar(); lectura = null; } if (flujo) { flujo.getTracks().forEach(function (t) { t.stop(); }); flujo = null; } video.srcObject = null; };
       var cerrar = function () { if (!abierto) return; abierto = false; apagar(); capa.className = ''; enviar({ accion: 'cerrado' }); };
       var dar = function (codigo) {
         codigo = String(codigo || '').trim().slice(0, 64); if (!codigo || !abierto) return;
-        var t = Date.now(); if (codigo === ultimo && t - ultimoAt < 1500) return; ultimo = codigo; ultimoAt = t;      // el mismo código no se repite enseguida
-        leido.hidden = false; leido.className = 'leido'; leido.textContent = 'Leído: ' + codigo; if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
+        var t = Date.now(), igual = codigo === ultimo && t - ultimoAt < 1500; ultimo = codigo; ultimoAt = t; if (igual) return;      // mientras el mismo código siga a la vista no se repite: hay que sacarlo y volver a pasarlo
+        decir('Leído: ' + codigo, '', 2500); if (navigator.vibrate) { try { navigator.vibrate(60); } catch (e) {} }
         enviar({ accion: 'codigo', codigo: codigo });
       };
-      var cargar = function () { return window.ZXing ? Promise.resolve() : new Promise(function (ok, mal) { var s = document.createElement('script'); s.src = ZXING; s.onload = ok; s.onerror = mal; document.head.appendChild(s); }); };
-      // primero el lector del propio teléfono (Android: el más rápido); si no tiene, la librería
-      var propio = function () { try { if (!('BarcodeDetector' in window)) return Promise.resolve(null);
-        return window.BarcodeDetector.getSupportedFormats().then(function (f) { var fs = FORMATOS.filter(function (x) { return f.indexOf(x) !== -1; }); return fs.indexOf('ean_13') !== -1 ? new window.BarcodeDetector({ formats: fs }) : null; }).catch(function () { return null; });
-      } catch (e) { return Promise.resolve(null); } };
-      var lector = function () { return propio().then(function (bd) { if (bd) return function (fuente) { return bd.detect(fuente).then(function (r) { return r && r[0] ? r[0].rawValue : ''; }); };
-        return cargar().then(function () { var Z = window.ZXing, h = new Map(); h.set(Z.DecodeHintType.TRY_HARDER, true); var R = new Z.MultiFormatReader(); R.setHints(h); var cv = document.createElement('canvas'), x = cv.getContext('2d', { willReadFrequently: true });
-          return function (fuente, max) { return new Promise(function (ok) { var w = fuente.videoWidth || fuente.width, al = fuente.videoHeight || fuente.height; if (!w) return ok('');
-            var k = Math.min(1, (max || 1000) / Math.max(w, al)); cv.width = Math.round(w * k); cv.height = Math.round(al * k); x.drawImage(fuente, 0, 0, cv.width, cv.height);
-            var d = x.getImageData(0, 0, cv.width, cv.height).data, g = new Uint8ClampedArray(cv.width * cv.height); for (var i = 0; i < g.length; i++) g[i] = (d[i * 4] * 77 + d[i * 4 + 1] * 150 + d[i * 4 + 2] * 29) >> 8;
-            try { ok(R.decode(new Z.BinaryBitmap(new Z.HybridBinarizer(new Z.RGBLuminanceSource(g, cv.width, cv.height)))).getText()); } catch (e) { ok(''); } }); }; }); }); };
-      var encender = function () {
+      var verMandos = function (s, yo) { LectorCodigos.mandos(s).then(function (m) { if (yo !== vuelta || !abierto) return; zooms = m.zoom; otra = m.otra; luz = false; zoom = 1;
+        $('esc-luz').hidden = !m.linterna; $('esc-luz').className = ''; $('esc-zoom').hidden = !m.zoom; $('esc-zoom').className = ''; $('esc-zoom').lastElementChild.textContent = 'Zoom 1×'; $('esc-otra').hidden = !m.otra; $('esc-mandos').hidden = !(m.linterna || m.zoom || m.otra); }); };
+      var encender = function (cual) {
         apagar(); var yo = ++vuelta; mostrar({ estado: 'abriendo', titulo: 'Abriendo la cámara…', texto: 'Si el teléfono pregunta, toca "Permitir".' });
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return fallo({ name: enOtraApp ? 'OtraApp' : 'NotSupportedError' });
-        navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }).then(function (s) {
+        LectorCodigos.camara(typeof cual === 'string' ? cual : '').then(function (s) {
           if (yo !== vuelta || !abierto) return s.getTracks().forEach(function (t) { t.stop(); });
           try { localStorage.setItem('rsCamOk', '1'); } catch (e) {}
           flujo = s; video.srcObject = s; var p = video.play(); if (p && p.catch) p.catch(function () {});
-          mostrar({ estado: 'camara', camara: 1, titulo: tituloPedido, texto: seguido ? 'Pasa los códigos uno tras otro. Al final toca Terminar.' : 'Acerca el código a la línea roja: se lee solo.' });
-          return lector().then(function (leer) {
-            var ciclo = function () { if (yo !== vuelta || !abierto) return;
-              leer(video).then(function (c) { if (c && yo === vuelta) dar(c); }, function () {}).then(function () { if (yo === vuelta) reloj = setTimeout(ciclo, 130); }); };
-            ciclo();
-          }, function () { if (yo === vuelta) $('esc-texto').textContent = 'No se pudo cargar el lector: revisa la conexión, o toma una foto del código.'; });
+          mostrar({ estado: 'camara', camara: 1, titulo: tituloPedido, texto: seguido ? 'Pasa los códigos uno tras otro. Al final toca Terminar.' : 'Pon el código dentro del recuadro: se lee solo.' }); buscando();
+          verMandos(s, yo); setTimeout(function () { if (yo === vuelta && $('esc-mandos').hidden) verMandos(s, yo); }, 1200);      // algunos teléfonos informan la linterna un momento después
+          lectura = LectorCodigos.video(video, { leido: function (c) { if (yo === vuelta) dar(c); }, consejo: function (n) { if (yo === vuelta) decir(LectorCodigos.consejo(n), 'busca', 5000); },
+            sinLector: function () { if (yo === vuelta) decir('No se pudo cargar el lector: revisa la conexión a internet.', 'mal'); } });
         }).catch(function (e) { if (yo === vuelta && abierto) fallo(e); });
       };
       var fallo = function (e) {
@@ -191,6 +270,7 @@
       var pedir = function () { mostrar({ estado: 'pedir', titulo: 'Necesitamos tu cámara para leer los códigos', texto: 'Toca el botón y, cuando el teléfono pregunte, elige "Permitir". Solo se usa mientras escaneas: no se graba nada.', boton: 'Permitir cámara', accion: encender }); };
       var tituloPedido = 'Escanear código';
       var abrir = function (d) {
+        LectorCodigos.preparar();
         seguido = !!d.seguido; tituloPedido = String(d.titulo || 'Escanear código').slice(0, 60); ultimo = ''; abierto = true; capa.className = 'abierto'; $('escaner-cerrar').textContent = seguido ? 'Terminar' : 'Cerrar';
         var yaDio = false; try { yaDio = localStorage.getItem('rsCamOk') === '1'; } catch (e) {}
         var sinDato = function () { yaDio ? encender() : pedir(); };                        // navegadores que no informan el permiso (iPhone)
@@ -198,23 +278,43 @@
       };
       btn.addEventListener('click', function () { if (accion) accion(); });
       $('escaner-cerrar').addEventListener('click', cerrar);
+      $('esc-luz').addEventListener('click', function () { if (!flujo) return; luz = !luz; LectorCodigos.pon(flujo, { torch: luz }).then(function (ok) { if (!ok) luz = false; $('esc-luz').className = luz ? 'activo' : ''; }); });
+      $('esc-zoom').addEventListener('click', function () { if (!flujo || !zooms) return; zoom = zooms[(zooms.indexOf(zoom) + 1) % zooms.length]; $('esc-zoom').lastElementChild.textContent = 'Zoom ' + zoom + '×'; $('esc-zoom').className = zoom > 1 ? 'activo' : ''; LectorCodigos.pon(flujo, { zoom: zoom }); });
+      $('esc-otra').addEventListener('click', function () { if (otra) encender(otra); });
       $('esc-foto').addEventListener('click', function () { $('esc-archivo').click(); });
       $('esc-archivo').addEventListener('change', function (ev) {
-        var f = ev.target.files[0]; ev.target.value = ''; if (!f) return; leido.hidden = false; leido.className = 'leido'; leido.textContent = 'Leyendo la foto…';
-        Promise.all([createImageBitmap(f), lector()]).then(function (r) { var foto = r[0], leer = r[1], tam = [1600, 900, 2600], i = 0;
-          var sigue = function (c) { if (c) return c; return i < tam.length ? leer(foto, tam[i++]).then(sigue) : ''; }; return sigue(''); })
-          .then(function (c) { if (c) { ultimo = ''; return dar(c); } leido.className = 'leido mal'; leido.textContent = 'No se leyó ningún código: acércate, derecho y con luz.'; },
-            function () { leido.className = 'leido mal'; leido.textContent = 'No se pudo leer esa foto.'; });
+        var f = ev.target.files[0]; ev.target.value = ''; if (!f) return; decir('Leyendo la foto…', 'busca');
+        LectorCodigos.foto(f).then(function (c) { if (c) { ultimo = ''; return dar(c); } decir('No se leyó ningún código: acércate, derecho y con luz.', 'mal', 6000); },
+            function () { decir('No se pudo leer esa foto: revisa la conexión y prueba otra vez.', 'mal', 6000); });
       });
       document.addEventListener('keydown', function (e) { if (e.key === 'Escape') cerrar(); });
       document.addEventListener('visibilitychange', function () { if (document.hidden && flujo) { apagar(); mostrar({ estado: 'pausa', titulo: 'La cámara se apagó', texto: 'Se apaga sola al salir de la página.', boton: 'Encender cámara', accion: encender }); } });
       window.addEventListener('message', function (ev) {
         var d = ev.data; if (!d || d.rs !== 'escaner' || !deGoogle(ev.origin)) return;
         destino = ev.source; origen = ev.origin;
-        if (d.accion === 'hola') enviar({ accion: 'listo', v: 2 });
+        if (d.accion === 'hola') { enviar({ accion: 'listo', v: 3 }); if (esAndroid || esIos) setTimeout(LectorCodigos.preparar, 5000); }      // en el celular el lector se baja de antemano (una sola vez: queda guardado)
         else if (d.accion === 'abrir') abrir(d);
         else if (d.accion === 'cerrar') cerrar();
-        else if (d.accion === 'aviso' && abierto) { leido.hidden = false; leido.className = 'leido' + (d.ok ? '' : ' mal'); leido.textContent = (d.ok ? '✓ ' : '') + String(d.texto || '').slice(0, 90); }
+        else if (d.accion === 'aviso' && abierto) decir((d.ok ? '✓ ' : '') + String(d.texto || '').slice(0, 90), d.ok ? '' : 'mal', 3000);
+      });
+    })();
+
+    // El nombre y el logo del negocio en la pestaña (y en el ícono al instalarla): los manda el sistema al abrir y quedan recordados aquí
+    (function () {
+      var deGoogle = function (o) { try { return /\.googleusercontent\.com$/.test(new URL(o).hostname); } catch (e) { return false; } };
+      var fabrica = document.querySelector('link[rel="icon"]').href, titulo = document.title;
+      var poner = function (m) {
+        var nombre = String(m.nombre || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 80), logo = String(m.logo || '');
+        if (logo.length > 40000 || !/^data:image\/(png|jpeg);base64,[A-Za-z0-9+\/=]+$/.test(logo)) logo = '';                // solo una imagen: nada más entra aquí
+        document.title = nombre || titulo;
+        var v = document.querySelector('link[rel="icon"]'), n = document.createElement('link'); n.rel = 'icon'; n.href = logo || fabrica; v.parentNode.replaceChild(n, v);   // cambiarlo entero: así lo nota el navegador
+        var a = document.querySelector('link[rel="apple-touch-icon"]'); if (logo) { if (!a) { a = document.createElement('link'); a.rel = 'apple-touch-icon'; document.head.appendChild(a); } a.href = logo; } else if (a) a.remove();
+        return { nombre: nombre, logo: logo };
+      };
+      try { var g = JSON.parse(localStorage.getItem('rsMarca') || 'null'); if (g) poner(g); } catch (e) {}
+      window.addEventListener('message', function (ev) {
+        var d = ev.data; if (!d || d.rs !== 'marca' || !deGoogle(ev.origin)) return;
+        var m = poner(d); try { localStorage.setItem('rsMarca', JSON.stringify(m)); } catch (e) {}
       });
     })();
   </script>
